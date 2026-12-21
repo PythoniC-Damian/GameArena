@@ -11,6 +11,18 @@
       toggle.querySelector('[data-password-hide]').hidden = !visible;
     });
   });
+  const resendEmail = document.querySelector('[data-resend-code] input[name=email]');
+  const accountEmail = document.querySelector('form[data-auth-form]:not([data-resend-code]) input[name=email]');
+  if (resendEmail && accountEmail) {
+    resendEmail.closest('label').hidden = true;
+    const sync = () => { resendEmail.value = accountEmail.value; };
+    accountEmail.addEventListener('input', sync);
+    resendEmail.form.addEventListener('submit', event => {
+      sync();
+      if (!accountEmail.reportValidity()) { event.preventDefault(); event.stopImmediatePropagation(); }
+    });
+    resendEmail.form.noValidate = true;
+  }
   document.querySelectorAll('form[data-auth-form]').forEach(form => {
     const button = form.querySelector('button[type="submit"], input[type="submit"]');
     if (!button) return;

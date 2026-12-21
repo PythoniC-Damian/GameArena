@@ -14,3 +14,13 @@
   });
   window.addEventListener('pageshow',()=>{emailFields.forEach(input=>input.disabled=false);status.hidden=true;status.textContent='';});
 })();
+
+(() => {
+  const password = document.querySelector('[data-signup-form] [name=password]');
+  const hint = document.querySelector('[data-password-guide]');
+  password?.addEventListener('input', () => {
+    if (!hint) return;
+    const size = password.value.length;
+    hint.textContent = !size ? '' : gaT(size < 6 ? 'Too short' : size < 12 ? 'Try a longer passphrase' : 'Good length. Use a unique passphrase.');
+  });
+})();

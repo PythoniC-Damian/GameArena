@@ -494,6 +494,11 @@ def create_and_emit_notification(user_id: int, message: str, category='system', 
     db.session.add(notif)
     db.session.commit()
 
+    emit_saved_notice(notif)
+
+
+def emit_saved_notice(notif):
+    user_id, message, category, target_url = notif.user_id, notif.message, notif.category, notif.target_url
     # Emit to the specific user room.
     # Dashboard client listens for event name: 'notification'
     socketio.emit(
@@ -512,6 +517,18 @@ def create_and_emit_notification(user_id: int, message: str, category='system', 
     if not notif.read_at and push_configured() and not queue_push(notif.id):
         from gamearena.workers import deliver_notification_push
         socketio.start_background_task(deliver_notification_push, notif.id)
+
+def publish_registration(event, was_ready):
+    from gamearena.waiting_list import opening_alerts
+    notices = opening_alerts(event, was_ready)
+    db.session.commit()
+    for notice in notices:
+        try:
+            emit_saved_notice(notice)
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('Unable to broadcast a saved waiting-list update')
+
 
 login_manager.login_view = "login"
 @login_manager.unauthorized_handler
@@ -634,7 +651,7 @@ def application_navigation():
 
 app.add_template_filter(gp_label, 'gp')
 app.add_template_filter(kobo_label, 'kobo')
-from gamearena.tournament_launch import launch, registration_ready, track_visit, PREPARING
+from gamearena.tournament_launch import launch, registration_ready, track_visit, PREPARING, public_status
 app.register_blueprint(launch)
 
 
@@ -1117,7 +1134,7 @@ def update_player_connection(user_id):
 def save_theme():
     payload = request.get_json(silent=True)
     theme = payload.get('theme') if isinstance(payload, dict) else None
-    if theme not in {'light', 'dark'}:
+    if theme not in {'light', 'dark', 'system'}:
         return jsonify({'error':'Choose Dark or Light.'}), 400
     preferences = get_or_create_user_settings(current_user.id)
     preferences.theme = theme
@@ -1424,11 +1441,28 @@ def load_user(user_id):
 # -------------------------
 @app.route("/")
 def home():
-    tournaments = Tournament.query.filter(Tournament.status.in_(['open', 'ongoing', 'live'])).order_by(
+    tournaments = event_listing().filter(Tournament.status.in_(['open', 'ongoing', 'live'])).order_by(
         Tournament.match_time.asc().nullslast(), Tournament.id.desc(),
     ).limit(6).all()
     memberships = prepare_tournament_cards(tournaments)
     return render_template("index.html", tournaments=tournaments, memberships=memberships)
+
+
+def event_listing():
+    return Tournament.query.options(joinedload(Tournament.competition), joinedload(Tournament.launch_plan))
+
+
+def game_match(term):
+    aliases = {'codm':'call of duty', 'cod':'call of duty', 'ff':'free fire',
+               'efb':'efootball', 'pes':'efootball', 'bs':'blood strike'}
+    expanded = aliases.get(term.casefold(), term)
+    return or_(db.func.lower(Tournament.game).contains(term.lower(), autoescape=True),
+               db.func.lower(Tournament.game).contains(expanded.lower(), autoescape=True))
+
+
+@app.template_filter('wat')
+def player_time(value):
+    return (value + timedelta(hours=1)).strftime('%d %b %Y · %H:%M WAT') if value else ''
 
 
 def prepare_tournament_cards(tournaments):
@@ -1446,6 +1480,55 @@ def prepare_tournament_cards(tournaments):
     return {membership.tournament_id: membership for membership in UserTournament.query.filter(
         UserTournament.user_id == current_user.id, UserTournament.tournament_id.in_(ids),
     ).all()}
+
+
+@app.get('/tournament/<int:tournament_id>/calendar.ics')
+def tournament_calendar(tournament_id):
+    """Download the public start time only. Never export room or player information."""
+    event = Tournament.query.get_or_404(tournament_id)
+    if not event.match_time or event.status not in ('open','live','ongoing'):
+        abort(404)
+    def fold(line):
+        chunks = ['']
+        for char in line:
+            if len((chunks[-1]+char).encode('utf-8')) > 75:
+                chunks.append(' ')
+            chunks[-1] += char
+        return '\r\n'.join(chunks)
+    title = re.sub(r'[\r\n]+', ' ', event.name)
+    title = re.sub(r'([\\,;])', r'\\\1', title)
+    url = app.config['PUBLIC_BASE_URL'] + url_for('tournament_details', tournament_id=event.id)
+    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GameArena//Tournaments//EN',
+             'BEGIN:VEVENT', f'UID:gamearena-{event.id}@gamearena01.com',
+             datetime.utcnow().strftime('DTSTAMP:%Y%m%dT%H%M%SZ'),
+             event.match_time.strftime('DTSTART:%Y%m%dT%H%M%SZ'),
+             'SUMMARY:' + title, 'URL:' + url, 'END:VEVENT', 'END:VCALENDAR']
+    return Response('\r\n'.join(map(fold, lines)) + '\r\n', mimetype='text/calendar',
+                    headers={'Content-Disposition': f'attachment; filename="gamearena-{event.id}.ics"'})
+
+
+@app.get('/sitemap.xml')
+def sitemap():
+    from xml.etree.ElementTree import Element, SubElement, tostring
+
+    root = Element('urlset', xmlns='http://www.sitemaps.org/schemas/sitemap/0.9')
+    base = app.config['PUBLIC_BASE_URL']
+    def add(endpoint, **values):
+        SubElement(SubElement(root, 'url'), 'loc').text = base + url_for(endpoint, **values)
+
+    for endpoint in ('home', 'tournaments_page', 'leaderboard', 'competition.guide', 'legal.faq'):
+        add(endpoint)
+    for event_id, in db.session.query(Tournament.id).filter(
+            Tournament.status.in_(('open', 'ongoing', 'live', 'finished'))).order_by(Tournament.id):
+        add('tournament_details', tournament_id=event_id)
+    return Response(tostring(root, encoding='utf-8', xml_declaration=True),
+                    mimetype='application/xml', headers={'Cache-Control': 'public, max-age=900'})
+
+
+@app.get('/robots.txt')
+def crawler_guidance():
+    return Response('User-agent: *\nAllow: /\nSitemap: ' + app.config['PUBLIC_BASE_URL'] + '/sitemap.xml\n',
+                    mimetype='text/plain')
 
 
 @app.get('/.well-known/assetlinks.json')
@@ -1501,9 +1584,7 @@ def leaderboard():
     except (TypeError, ValueError):
         selected_tournament_id = None
 
-    tournaments_query = Tournament.query.options(
-        selectinload(Tournament.leaderboard).joinedload(TournamentStat.user),
-    )
+    tournaments_query = Tournament.query
     if selected_game:
         tournaments_query = tournaments_query.filter(Tournament.game == selected_game)
     if selected_tournament_id:
@@ -1549,15 +1630,23 @@ def tournaments_page():
     selected_game = (request.args.get('game') or '').strip()[:100]
     selected_status = (request.args.get('status') or '').strip().lower()
     search_query = (request.args.get('q') or '').strip()[:100]
-    query = Tournament.query
+    query = event_listing()
     if selected_game:
         query = query.filter(Tournament.game == selected_game)
-    if selected_status in PUBLIC_TOURNAMENT_STATUSES:
+    if search_query:
+        query = query.filter(or_(db.func.lower(Tournament.name).contains(search_query.lower(), autoescape=True), game_match(search_query)))
+    if selected_status in ('open','preparing','closed'):
+        # Validate the published terms (including their snapshot) before pagination.
+        labels = {'open':'Open','preparing':'In preparation','closed':'Registration closed'}
+        from sqlalchemy.orm import lazyload
+        candidates = query.options(lazyload(Tournament.artwork)).filter(Tournament.status == 'open').yield_per(100)
+        query = query.filter(Tournament.id.in_([
+            event.id for event in candidates if public_status(event) == labels[selected_status]
+        ]))
+    elif selected_status in PUBLIC_TOURNAMENT_STATUSES:
         query = query.filter(Tournament.status == selected_status)
     else:
         selected_status = ''
-    if search_query:
-        query = query.filter(or_(Tournament.name.ilike(f'%{search_query}%'), Tournament.game.ilike(f'%{search_query}%')))
     pagination = query.order_by(Tournament.match_time.asc().nullslast(), Tournament.id.desc()).paginate(
         page=max(request.args.get('page', 1, type=int) or 1, 1), per_page=12, error_out=False,
     )
@@ -1862,7 +1951,7 @@ def settings(section=None):
         preferences.reduce_motion = request.form.get('reduce_motion') == 'on'
         preferences.larger_text = request.form.get('larger_text') == 'on'
         theme = request.form.get('theme', preferences.theme)
-        if theme not in {'dark', 'light'}:
+        if theme not in {'dark', 'light', 'system'}:
             db.session.rollback()
             flash('Choose Dark or Light for your theme.', 'error')
             return redirect(url_for('settings'))
@@ -1872,14 +1961,13 @@ def settings(section=None):
             if game.strip() and len(game) <= 100
         ][:10]
         preferences.preferred_games = list(dict.fromkeys(preferred_games))
-        game_ids = {}
-        for line in (request.form.get('game_ids') or '').splitlines()[:20]:
-            if ':' not in line:
-                continue
-            game, game_id = (value.strip() for value in line.split(':', 1))
-            if game and game_id and len(game) <= 100 and len(game_id) <= 150:
-                game_ids[game] = game_id
-        preferences.game_ids = game_ids
+        from gamearena.settings_hub import parse_game_ids
+        try:
+            preferences.game_ids = parse_game_ids(request.form, preferences.game_ids)
+        except ValueError as error:
+            db.session.rollback()
+            flash(str(error), 'error')
+            return redirect(url_for('settings', section='gaming'))
         db.session.commit()
         flash('Settings updated.', 'success')
         return redirect(url_for('settings'))
@@ -1904,11 +1992,11 @@ def search():
             or_(UserSettings.id.is_(None), UserSettings.profile_public.is_(True)),
             User.username.ilike(f'%{query}%'),
         ).order_by(User.username.asc()).limit(8).all()
-        tournaments = Tournament.query.filter(
-            or_(Tournament.name.ilike(f'%{query}%'), Tournament.game.ilike(f'%{query}%')),
+        tournaments = event_listing().filter(
+            or_(db.func.lower(Tournament.name).contains(query.lower(), autoescape=True), game_match(query)),
         ).order_by(Tournament.match_time.asc().nullslast(), Tournament.id.desc()).limit(8).all()
         games = [row[0] for row in db.session.query(Tournament.game).filter(
-            Tournament.game.ilike(f'%{query}%'),
+            game_match(query),
         ).distinct().order_by(Tournament.game.asc()).limit(8).all()]
     if request.args.get('live') == '1':
         response = jsonify(html=render_template('_search_results.html', query=query,
@@ -2752,7 +2840,7 @@ def reset_password():
 @app.route("/dashboard")
 @login_required
 def dashboard():
-    all_joins = UserTournament.query.options(joinedload(UserTournament.tournament)).filter_by(user_id=current_user.id).order_by(UserTournament.joined_at.desc()).limit(50).all()
+    all_joins = UserTournament.query.options(joinedload(UserTournament.tournament).joinedload(Tournament.launch_plan), joinedload(UserTournament.tournament).joinedload(Tournament.competition)).filter_by(user_id=current_user.id).order_by(UserTournament.joined_at.desc()).limit(50).all()
 
     # Deduplicate: show only one entry per tournament (latest join)
     seen_tournaments = set()
@@ -2808,41 +2896,30 @@ def dashboard():
     losses = matches_played - wins
     win_rate = round((wins / matches_played) * 100) if matches_played else 0
 
-    tournament_stats = TournamentStat.query.options(
-        joinedload(TournamentStat.tournament),
-    ).filter_by(user_id=current_user.id).order_by(
-        TournamentStat.rank.asc(), TournamentStat.points.desc(),
-    ).all()
-
     recent_notifications = (
         Notification.query.filter_by(user_id=current_user.id)
         .order_by(Notification.created_at.desc())
         .limit(5)
         .all()
     )
-    recent_achievements = UserAchievement.query.options(
-        joinedload(UserAchievement.achievement),
-    ).filter(
-        UserAchievement.user_id == current_user.id,
-        UserAchievement.unlocked_at.isnot(None),
-    ).order_by(UserAchievement.unlocked_at.desc()).limit(3).all()
-
-    total_paid = db.session.query(db.func.coalesce(db.func.sum(UserTournament.amount_paid), 0)).filter(UserTournament.user_id == current_user.id, UserTournament.payment_status == 'paid').scalar()
+    from gamearena.models import TournamentInterest
+    watching = (event_listing().join(TournamentInterest, TournamentInterest.tournament_id == Tournament.id)
+        .filter(TournamentInterest.user_id == current_user.id, Tournament.status == 'open',
+                ~Tournament.id.in_(seen_tournaments))
+        .order_by(Tournament.match_time.asc().nullslast(), Tournament.id.desc()).limit(50).all())
 
     return render_template(
         "dashboard.html",
         joined_tournaments=joined_tournaments,
         upcoming_matches=upcoming_matches,
-        tournament_stats=tournament_stats,
+        watching=watching,
         recent_notifications=recent_notifications,
-        total_paid=total_paid,
         recent_matches=recent_matches,
         matches_played=matches_played,
         wins=wins,
         losses=losses,
         win_rate=win_rate,
         unread_notification_count=get_unread_notification_count(current_user.id),
-        recent_achievements=recent_achievements,
     )
 
 
@@ -2878,7 +2955,7 @@ def read_all_notifications():
     if request.accept_mimetypes.best == 'application/json':
         return jsonify({'unread':unread})
     flash('All notifications marked as read.', 'success')
-    return redirect(url_for('notifications'))
+    return redirect(safe_next_url(request.form.get('next')) or url_for('notifications'))
 
 
 @app.route('/notifications/<int:notification_id>/unread', methods=['POST'])
@@ -2888,7 +2965,7 @@ def mark_notification_unread(notification_id):
     notification.read_at = None
     db.session.commit()
     socketio.emit('notification_unread_count', {'unread': get_unread_notification_count(current_user.id)}, room=f'user:{current_user.id}')
-    return redirect(url_for('notifications'))
+    return redirect(safe_next_url(request.form.get('next')) or url_for('notifications'))
 
 
 @app.route('/notifications/<int:notification_id>/read', methods=['POST'])
@@ -3065,6 +3142,7 @@ def edit_tournament(tournament_id):
     if tournament.competition:
         form.status.choices = list(form.status.choices) + [('live', 'Live')]
     if request.method == 'POST' and form.validate_on_submit():
+        was_ready = registration_ready(tournament)
         has_accepted_entries = UserTournament.query.filter(
             UserTournament.tournament_id==tournament.id,
             or_(UserTournament.payment_status.in_(('paid','free')),
@@ -3160,7 +3238,7 @@ def edit_tournament(tournament_id):
             from gamearena.tournament_launch import signature
             tournament.launch_plan.registration_closes_at = tournament.match_time
             tournament.launch_plan.snapshot = signature(tournament, tournament.launch_plan)
-        db.session.commit()
+        publish_registration(tournament, was_ready)
         flash(f"Tournament '{tournament.name}' updated successfully!", 'success')
         return redirect(url_for('admin'))
 
@@ -3283,14 +3361,14 @@ def join_tournament(tournament_id):
     tournament = Tournament.query.filter_by(id=tournament_id).with_for_update().populate_existing().first_or_404() if request.method == 'POST' else Tournament.query.get_or_404(tournament_id)
     if request.method == 'GET': track_visit(tournament_id, intent=True)
     if not registration_ready(tournament):
-        if tournament.status == 'open':
+        if public_status(tournament) == 'In preparation':
             if request.method == 'POST':
                 db.session.rollback();return redirect(url_for('join_tournament',tournament_id=tournament.id))
             from gamearena.models import TournamentInterest
             interest = TournamentInterest.query.filter_by(user_id=current_user.id,tournament_id=tournament.id).first()
             return render_template('waiting_list.html',tournament=tournament,interest=interest)
         db.session.rollback()
-        flash(PREPARING if tournament.status=='open' else 'Registration is closed.', 'warning')
+        flash('Registration is closed.', 'warning')
         return redirect(url_for('tournament_details', tournament_id=tournament_id))
     if tournament.status != 'open':
         flash('Registration is closed for this tournament.', 'warning')

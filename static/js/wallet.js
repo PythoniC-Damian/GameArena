@@ -182,3 +182,10 @@
   track.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();go(active+(e.key==='ArrowRight'?1:-1));}});
   const observer=new IntersectionObserver(entries=>{entries.forEach(entry=>{if(entry.intersectionRatio>.6){active=cards.indexOf(entry.target);dots.forEach((dot,i)=>dot.setAttribute('aria-current',String(i===active)));document.querySelectorAll('[data-wallet-step]').forEach(button=>button.disabled=Number(button.dataset.walletStep)<0?active===0:active===cards.length-1);}});},{root:track,threshold:.6});cards.forEach(card=>observer.observe(card));
 })();
+
+document.querySelectorAll('[data-topup]').forEach(button => button.addEventListener('click', () => {
+  const amount = document.getElementById('depositAmount');
+  amount.value = button.dataset.topup;
+  amount.dispatchEvent(new Event('input',{bubbles:true}));
+  amount.focus();
+}));

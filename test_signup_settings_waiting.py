@@ -71,7 +71,7 @@ def test_free_waiting_list_is_idempotent_private_and_never_takes_entry_money():
         owner=player('waiting_owner');other=player('waiting_other');viewer=client(owner);owner.wallet_balance=500;db.session.commit()
         event=Tournament(name='Waiting cup',game='eFootball',status='open',entry_fee=200,prize=1000,max_participants=4)
         db.session.add(event);db.session.commit();url=f'/join-tournament/{event.id}';action=f'/tournament/{event.id}/waiting-list'
-        assert 'Join tournament' in viewer.get(f'/tournament/{event.id}').text
+        assert 'Join free waiting list' in viewer.get(f'/tournament/{event.id}').text
         page=viewer.get(url);assert page.status_code==200 and 'No GP is charged' in page.text
         assert viewer.post(action,data={'action':'join'}).status_code==400
         for _ in range(2):assert post(viewer,action,{'action':'join','user_id':other.id},url).status_code==302

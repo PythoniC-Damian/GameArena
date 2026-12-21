@@ -6,7 +6,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ tournament.game }} - GameArena</title>
+    <title>{{ tournament.name }} · {{ tournament.game }} | GameArena</title>
 
 {% include '_pwa_meta.html' %}
 {% include '_design_assets.html' %}
@@ -19,11 +19,10 @@
 <main id="main-content" class="mx-auto max-w-7xl px-6 py-10">
     {% include '_flash.html' %}
 
-    {% if current_user.is_authenticated %}
-    <section class="ga-card ga-master-bookmark"><div class="ga-master-heading"><h2 class="ga-section-title">{{ t('Save this tournament') }}</h2><a href="{{ url_for('pro.membership') }}">{{ icon('shield') }}Master</a></div>{% if current_user.master_active %}<div class="ga-master-controls" data-saved-url="{{ url_for('pro.save_tournament', tournament_id=tournament.id) }}"><button type="button" class="ga-button ga-button-secondary" data-save-action="{{ 'remove' if saved_event else 'save' }}">{{ 'Saved · remove' if saved_event else 'Save tournament' }}</button><button type="button" class="ga-button ga-button-secondary" data-save-action="reminder" data-enabled="{{ 'false' if saved_event and saved_event.reminder_enabled else 'true' }}" aria-pressed="{{ 'true' if saved_event and saved_event.reminder_enabled else 'false' }}">{{ 'Reminder on' if saved_event and saved_event.reminder_enabled else 'Remind me' }}</button><p class="ga-muted text-sm">{{ t("A notification within the hour before the scheduled start. A future start time must be set.") }}</p><p data-master-feedback role="status" aria-live="polite"></p></div>{% else %}<p class="ga-muted">{{ t('Master players can save events and set start reminders.') }}</p>{% endif %}</section>
-    {% endif %}
+    {% set state=event_public_status(tournament) %}
+    {% set waiting=state=='In preparation' %}
     <!-- Tournament overview -->
-    <section class="rounded-[36px] border border-slate-800 bg-slate-900/90 p-8 shadow-2xl shadow-emerald-500/10">
+    <section class="ga-event-overview rounded-[36px] border border-slate-800 bg-slate-900/90 p-8 shadow-2xl shadow-emerald-500/10">
         <div class="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div class="flex items-start gap-5">
                 <div class="relative hidden h-28 w-28 shrink-0 overflow-hidden rounded-[28px] bg-slate-950/80 sm:block">
@@ -35,10 +34,10 @@
                     <p class="text-sm uppercase tracking-[0.35em] text-emerald-300">{{ t('Tournament') }}</p>
                     <h1 class="mt-3 text-4xl font-bold text-white">{{ tournament.name }}</h1>
                     <p class="mt-2 text-slate-400">{{ tournament.game }}</p>
-                    <span class="mt-4 inline-flex rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] {% if tournament.status == 'open' %}bg-emerald-500 text-slate-950{% elif tournament.status in ('ongoing', 'live', 'pending_confirmation') %}bg-amber-500 text-slate-950{% elif tournament.status == 'finished' %}bg-sky-500 text-slate-950{% else %}bg-slate-700 text-white{% endif %}">{{ t(event_public_status(tournament)) }}</span>
+                    <span class="mt-4 inline-flex rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] {% if state == 'Open' %}bg-emerald-500 text-slate-950{% elif tournament.status in ('ongoing', 'live', 'pending_confirmation') %}bg-amber-500 text-slate-950{% elif tournament.status == 'finished' %}bg-sky-500 text-slate-950{% else %}bg-slate-700 text-white{% endif %}">{{ t(state) }}</span>
                 </div>
             </div>
-            <div class="grid gap-4 sm:grid-cols-3">
+            <div class="ga-event-metrics grid gap-4 sm:grid-cols-3">
                 <div class="rounded-[28px] bg-slate-950/80 p-5 text-center">
                     <p class="text-sm text-slate-400">{{ t('Entry fee') }}</p>
                     <p class="mt-2 text-2xl font-semibold text-white">{{ tournament.entry_fee|gp }}</p>
@@ -54,6 +53,9 @@
             </div>
         </div>
 
+        {% if tournament.match_time %}<p class="mt-4">{{ t('Starts') }} · {{ tournament.match_time|wat }}</p>
+        {% if tournament.status in ['open','live','ongoing'] %}<a class="ga-view-all" href="{{ url_for('tournament_calendar',tournament_id=tournament.id) }}" download>{{ t('Add to calendar') }}</a>{% endif %}{% endif %}
+        {% if waiting %}<p class="mt-4 ga-muted">{{ t('The waiting list is free. It does not reserve a place or charge your wallet.') }}</p>{% endif %}
         {% if tournament.description %}
         <p class="mt-6 max-w-3xl leading-7 text-slate-300">{{ tournament.description }}</p>
         {% endif %}
@@ -68,30 +70,24 @@
                     <button type="submit" class="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-6 py-4 text-sm font-semibold text-emerald-200 hover:bg-emerald-500/20">{{ t('Find Match') }}</button>
                 </form>
                 {% endif %}
-            {% elif current_user.is_authenticated %}
-                {% if tournament.status == 'open' %}
-                    {% if active_participant_count(tournament) >= tournament.max_participants %}
-                    <span class="rounded-full bg-red-500 px-6 py-4 text-sm font-semibold text-white">{{ t('Full') }}</span>
-                    {% else %}
-                    <a href="{{ url_for('pay_for_tournament' if pending_payment else 'join_tournament', tournament_id=tournament.id) }}" class="rounded-full bg-emerald-500 px-6 py-4 text-sm font-semibold text-slate-950 hover:bg-emerald-400">{{ 'Resume payment' if pending_payment else 'Join tournament' }}</a>
-                    {% endif %}
+            {% elif waiting or (state=='Open' and active_participant_count(tournament) < tournament.max_participants) %}
+                {% set destination=url_for('pay_for_tournament' if pending_payment and not waiting else 'join_tournament', tournament_id=tournament.id) %}
+                {% if current_user.is_authenticated %}
+                <a href="{{ destination }}" class="ga-button ga-button-primary">{{ t('Join free waiting list') if waiting else t('Resume payment') if pending_payment else t('Join tournament') }}</a>
                 {% else %}
-                <span class="rounded-full bg-slate-800 px-6 py-4 text-sm text-slate-300">{{ t(event_public_status(tournament)) }}</span>
+                <a href="{{ url_for('login', next=destination) }}" class="ga-button ga-button-primary">{{ t('Log in to join the waiting list') if waiting else t('Log in to join') }}</a>
                 {% endif %}
-            {% else %}
-                {% if tournament.status != 'open' %}
-                <span class="ga-status">{{ t(event_public_status(tournament) if tournament.status=='open' else 'Registration closed') }}</span>
-                {% elif active_participant_count(tournament) >= tournament.max_participants %}
-                <span class="ga-status">{{ t('Full') }}</span>
-                {% else %}
-                <a href="{{ url_for('login', next=url_for('tournament_details', tournament_id=tournament.id)) }}" class="rounded-full bg-emerald-500 px-6 py-4 text-sm font-semibold text-slate-950 hover:bg-emerald-400">{{ t('Login to Join') }}</a>
-                {% endif %}
+            {% elif state=='Open' %}<span class="ga-status">{{ t('Full') }}</span>
+            {% elif state!='Registration closed' %}<span class="ga-muted">{{ t('Registration closed') }}</span>
             {% endif %}
+            <button type="button" class="ga-button ga-button-secondary" data-share-event hidden>{{ t('Share tournament') }}</button>
         </div>
     </section>
-
+    {% if current_user.is_authenticated %}
+    <section class="ga-card ga-master-bookmark"><div class="ga-master-heading"><h2 class="ga-section-title">{{ t('Save this tournament') }}</h2><a href="{{ url_for('pro.membership') }}">{{ icon('shield') }}Master</a></div>{% if current_user.master_active %}<div class="ga-master-controls" data-saved-url="{{ url_for('pro.save_tournament', tournament_id=tournament.id) }}"><button type="button" class="ga-button ga-button-secondary" data-save-action="{{ 'remove' if saved_event else 'save' }}">{{ 'Saved · remove' if saved_event else 'Save tournament' }}</button><button type="button" class="ga-button ga-button-secondary" data-save-action="reminder" data-enabled="{{ 'false' if saved_event and saved_event.reminder_enabled else 'true' }}" aria-pressed="{{ 'true' if saved_event and saved_event.reminder_enabled else 'false' }}">{{ 'Reminder on' if saved_event and saved_event.reminder_enabled else 'Remind me' }}</button><p class="ga-muted text-sm">{{ t("A notification within the hour before the scheduled start. A future start time must be set.") }}</p><p data-master-feedback role="status" aria-live="polite"></p></div>{% else %}<p class="ga-muted">{{ t('Master players can save events and set start reminders.') }}</p>{% endif %}</section>
+    {% endif %}
     {% include '_launch_information.html' %}
-    <section class="ga-card ga-section"><h2 class="ga-section-title">{{ t("Event rules and payouts") }}</h2><p><strong>{{ t("Schedule:") }}</strong> {{ tournament.match_time.strftime('%d %b %Y · %H:%M UTC') if tournament.match_time else 'To be decided' }}. This schedule is authoritative.</p><p><strong>{{ t("Format:") }}</strong> {{ '1v1 single elimination' if tournament.competition else tournament.event_format|replace('_',' ')|capitalize }}</p><p><strong>{{ t("Payout:") }}</strong> {{ 'Organiser bank transfer after the result is confirmed; no duplicate GP credit.' if tournament.payout_method=='organizer_bank' else 'GP wallet after funded staff settlement.' if tournament.payout_method=='gp_wallet' else 'To be confirmed before paid registration opens.' }}</p><p class="ga-prewrap"><strong>{{ t("Eligibility:") }}</strong> {{ tournament.eligibility or (tournament.launch_plan.eligibility if tournament.launch_plan else 'Not published yet.') }}</p>{% if not tournament.competition %}<p class="ga-prewrap"><strong>{{ t("Rules:") }}</strong> {{ tournament.rules or (tournament.launch_plan.rules if tournament.launch_plan else 'The organiser must publish game settings, roster requirements, scoring, ties and dispute rules before paid registration opens.') }}</p><p>{{ t("For room events: entrants check in with their in-game ID, receive private room details, play inside the game, then submit scoreboard evidence. Rankings follow this event’s published scoring and staff review. GameArena does not run the game servers.") }}</p>{% endif %}</section>{% include '_competition_panel.html' %}
+    <section class="ga-card ga-section"><h2 class="ga-section-title">{{ t("Event rules and payouts") }}</h2><p><strong>{{ t("Format:") }}</strong> {{ '1v1 single elimination' if tournament.competition else tournament.event_format|replace('_',' ')|capitalize }}</p><p><strong>{{ t("Payout:") }}</strong> {{ 'Organiser bank transfer after the result is confirmed; no duplicate GP credit.' if tournament.payout_method=='organizer_bank' else 'GP wallet after funded staff settlement.' if tournament.payout_method=='gp_wallet' else 'To be confirmed before paid registration opens.' }}</p><p class="ga-prewrap"><strong>{{ t("Eligibility:") }}</strong> {{ tournament.eligibility or (tournament.launch_plan.eligibility if tournament.launch_plan else 'Not published yet.') }}</p>{% if not tournament.competition %}<p class="ga-prewrap"><strong>{{ t("Rules:") }}</strong> {{ tournament.rules or (tournament.launch_plan.rules if tournament.launch_plan else 'Scoring, match settings and dispute rules will appear here before paid registration opens.') }}</p><p>{{ t("For room events: entrants check in with their in-game ID, receive private room details, play inside the game, then submit scoreboard evidence. Rankings follow this event’s published scoring and staff review. GameArena does not run the game servers.") }}</p>{% endif %}</section>{% include '_competition_panel.html' %}
     <!-- Match schedule / brackets -->
     {% if current_user.is_authenticated and current_user.is_admin and not current_user.suspended and not competition_config and not matches and tournament.status in ('live', 'ongoing') %}
     <form method="POST" action="{{ url_for('create_matches', tournament_id=tournament.id) }}" class="mt-6 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4">
@@ -257,6 +253,7 @@
         <aside class="space-y-6">
             <section class="rounded-[36px] border border-slate-800 bg-slate-900/90 p-6 shadow-xl shadow-slate-950/20">
                 <h2 class="text-xl font-semibold text-white">{{ t('Prizes') }}</h2>
+                {% if tournament.first_place or tournament.second_place or tournament.third_place %}
                 <p class="mt-2 text-sm text-slate-400">{{ t('The prize pool is the announced total. Individual payouts below are shown only when the organizer publishes them.') }}</p>
                 <div class="mt-5 space-y-3">
                     <div class="flex items-center justify-between rounded-[28px] border border-emerald-500/20 bg-emerald-500/10 p-4">
@@ -272,14 +269,7 @@
                         <span class="font-semibold text-white">{{ published_prize(tournament.third_place) }}</span>
                     </div>
                 </div>
-            </section>
-            <section class="rounded-[36px] border border-slate-800 bg-slate-900/90 p-6 shadow-xl shadow-slate-950/20">
-                <h2 class="text-xl font-semibold text-white">{{ t('Tournament info') }}</h2>
-                <div class="mt-5 space-y-3 text-sm text-slate-300">
-                    <div class="flex justify-between rounded-[28px] bg-slate-950/80 p-4"><span>{{ t('Entries') }}</span><span class="font-semibold text-white">{{ active_participant_count(tournament) }}/{{ tournament.max_participants }}</span></div>
-                    <div class="flex justify-between rounded-[28px] bg-slate-950/80 p-4"><span>{{ t('Match time') }}</span><span class="font-semibold text-white">{{ tournament.match_time.strftime('%b %d, %Y · %H:%M UTC') if tournament.match_time else 'To be decided' }}</span></div>
-                    <div class="flex justify-between rounded-[28px] bg-slate-950/80 p-4"><span>{{ t('Status') }}</span><span class="font-semibold text-emerald-300 capitalize">{{ t(event_public_status(tournament)) }}</span></div>
-                </div>
+                {% else %}<p class="ga-muted">{{ t('Prize breakdown coming soon.') if tournament.prize else t('No prize pool announced.') }}</p>{% endif %}
             </section>
         </aside>
     </div>

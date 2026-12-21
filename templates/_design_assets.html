@@ -1,4 +1,20 @@
-<script nonce="{{ csp_nonce }}">try { const savedTheme = {{ (nav_preferences.theme if nav_preferences else ('dark' if current_user.is_authenticated else none))|tojson }}; const browserTheme = localStorage.getItem('gamearenaTheme'); const theme = savedTheme || browserTheme || 'dark'; document.documentElement.dataset.theme = ['dark','light'].includes(theme) ? theme : 'dark'; if (savedTheme) localStorage.setItem('gamearenaTheme', savedTheme); } catch (_) { document.documentElement.dataset.theme = 'dark'; }</script>
+<script nonce="{{ csp_nonce }}">
+(() => {
+  const savedTheme = {{ (nav_preferences.theme if nav_preferences else ('dark' if current_user.is_authenticated else none))|tojson }};
+  const system = matchMedia('(prefers-color-scheme: light)');
+  let choice = savedTheme;
+  try { choice ||= localStorage.getItem('gamearenaTheme'); } catch (_) {}
+  function apply(value) {
+    const root = document.documentElement;
+    root.dataset.appearance = ['system','light','dark'].includes(value) ? value : 'dark';
+    root.dataset.theme = root.dataset.appearance === 'system' ? (system.matches ? 'light' : 'dark') : root.dataset.appearance;
+  }
+  window.gaApplyTheme = apply;
+  apply(choice);
+  system.addEventListener?.('change', () => apply(document.documentElement.dataset.appearance));
+  try { if (savedTheme) localStorage.setItem('gamearenaTheme',savedTheme); } catch (_) {}
+})();
+</script>
 {% set compiled_frontend = frontend_assets() %}
 {% set combined_styles = stylesheet_bundle() %}
 {% if combined_styles %}<link rel="stylesheet" href="{{ asset_url(combined_styles) }}">

@@ -37,7 +37,7 @@ def save_section(section, preferences):
                 'privacy':('profile_public','allow_direct_messages'),'appearance':('reduce_motion','larger_text')}[section]
         if section=='appearance':
             theme=request.form.get('theme',preferences.theme)
-            if theme not in {'dark','light'}:return back('Choose Dark or Light for your theme.')
+            if theme not in {'dark','light','system'}:return back('Choose Dark, Light or System default.')
             preferences.theme=theme
         for field in fields:setattr(preferences,field,request.form.get(field)=='on')
         if section=='notifications':
@@ -49,13 +49,49 @@ def save_section(section, preferences):
                 preferences.private_chat_notifications=preferences.chat_notifications
                 preferences.group_chat_notifications=preferences.chat_notifications
     elif section=='gaming':
+        try:
+            ids = parse_game_ids(request.form, preferences.game_ids)
+        except ValueError as error:
+            return back(str(error))
         preferences.preferred_games=list(dict.fromkeys(value.strip() for value in request.form.getlist('preferred_games') if 0<len(value.strip())<=100))[:10]
-        ids={}
-        for line in request.form.get('game_ids','').splitlines()[:20]:
-            if ':' not in line:continue
-            game,value=(part.strip() for part in line.split(':',1))
-            if 0<len(game)<=100 and 0<len(value)<=150:ids[game]=value
-        preferences.game_ids=ids
+        preferences.game_ids = ids
     else:abort(405)
     db.session.commit()
     return back('Settings updated.','success')
+
+
+def parse_game_ids(form, existing):
+    # Merge named rows so a partial submission cannot erase hidden games.
+    if 'game_name' in form or 'game_id' in form:
+        names, values = form.getlist('game_name'), form.getlist('game_id')
+        if len(names) != len(values):
+            raise ValueError('Game IDs were incomplete. Your saved IDs are unchanged.')
+        pairs = zip(names, values)
+        result = dict(existing or {})
+    elif 'game_ids' in form:
+        pairs = []
+        for line in form['game_ids'].splitlines():
+            if not line.strip():
+                continue
+            game, _, value = line.partition(':')
+            if not value.strip():
+                raise ValueError('Each game needs a name and ID. Your saved IDs are unchanged.')
+            pairs.append((game, value))
+        result = {}
+    else:
+        return existing or {}
+    seen = set()
+    for game, value in pairs:
+        game, value = game.strip(), value.strip()
+        if not game and not value:
+            continue
+        if not game or len(game)>100 or len(value)>150 or game.casefold() in seen:
+            raise ValueError('Use a distinct game name and an ID of up to 150 characters per game.')
+        seen.add(game.casefold())
+        if value:
+            result[game] = value
+        else:
+            result.pop(game, None)
+    if len(result)>20:
+        raise ValueError('You can save up to 20 game IDs. Your saved IDs are unchanged.')
+    return result

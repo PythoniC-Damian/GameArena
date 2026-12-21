@@ -55,7 +55,7 @@ def test_unready_events_cannot_charge_or_accept_free_entries(monkeypatch):
         db.session.add(TournamentLaunchPlan(tournament_id=row.id, registration_closes_at=datetime.utcnow()+timedelta(hours=1), eligibility='Published eligibility', rules='Published competition rules', cancellation_policy='Published refund terms', funding_note='Owner funds prizes', reviewed_by=user.id, snapshot='outdated'))
         user.wallet_balance=1000;db.session.commit()
         monkeypatch.setattr(application.requests,'post',lambda *a,**k:(_ for _ in ()).throw(AssertionError('provider contacted')))
-        assert 'To be decided' in browser.get('/tournaments').text
+        assert 'In preparation' in browser.get('/tournaments').text
         assert browser.get(f'/pay/{row.id}').status_code==302
         assert post(browser,f'/initialize-payment/{row.id}').status_code==409
         response=browser.post(f'/tournaments/{row.id}/pay-gp',json={'amount':500},headers={'X-CSRFToken':token(browser.get('/tournaments'))})
@@ -212,7 +212,7 @@ def test_undated_event_is_visible_but_only_a_scheduled_event_accepts_entries():
         user=player('legacy_join');row=event(user,match_time=None)
         browser=client(user)
         assert not registration_ready(row)
-        assert 'To be decided' in browser.get(f'/tournament/{row.id}').text
+        assert 'In preparation' in browser.get(f'/tournament/{row.id}').text
         row.match_time=datetime.utcnow()+timedelta(days=1);db.session.commit()
         assert registration_ready(row)
         response=post(browser,f'/join-tournament/{row.id}')

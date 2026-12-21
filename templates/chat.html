@@ -38,6 +38,8 @@
             </div>
             {% if conversation_user and connection and connection.state not in ['accepted','open'] %}{% set connection_user_id=conversation_user.id %}{% include '_connection_controls.html' %}{% endif %}
             <div id="chatWindow" class="mt-6 flex h-[66vh] min-w-0 flex-col overflow-hidden rounded-[32px] border border-slate-800 bg-slate-950/80 p-3 sm:p-4">
+                <details class="ga-message-finder"><summary>{{ t('Find a message') }}</summary>
+                <label>{{ t('Search loaded messages') }}<input class="ga-input" type="search" data-find-message maxlength="100" autocomplete="off"></label><output role="status" data-message-results></output></details>
                 <div id="messages" class="min-w-0 flex-1 space-y-3 overflow-y-auto pr-1 sm:pr-2">
 {% if conversation_user %}
 {% for message in direct_messages %}{% if message.created_at and (loop.first or not loop.previtem.created_at or message.created_at.date()!=loop.previtem.created_at.date()) %}<p class="ga-chat-date ga-muted" data-chat-date="{{ message.created_at.strftime('%Y-%m-%d') }}">{{ message.created_at.strftime('%d %b %Y') }} · UTC</p>{% endif %}

@@ -49,7 +49,20 @@
     form.elements.price_gp.value = String(item.current_price);
     form.elements.confirm.checked = false;
     form.elements.confirm.required = !isOwned;
-    find('.shop-confirm-area').hidden = isOwned;
+    const confirmArea = find('.shop-confirm-area');
+    confirmArea.hidden = isOwned;
+    let remaining = find('[data-shop-remaining]');
+    if (!remaining) {
+      remaining = document.createElement('p');
+      remaining.dataset.shopRemaining = '';
+      remaining.className = 'shop-muted';
+      remaining.setAttribute('aria-live','polite');
+      confirmArea.before(remaining);
+    }
+    const balance = Number(root.dataset.funds) - item.current_price;
+    remaining.hidden = isOwned;
+    remaining.textContent = (balance < 0 ? t('Additional GP needed') : t('Balance after purchase')) +
+      ' · ' + Math.abs(balance).toLocaleString() + ' GP';
     const button = form.querySelector('button[type=submit]');
     button.disabled = isOwned && isEquipped;
     button.textContent = isOwned ? (isEquipped ? t('Equipped') : t('Equip'))

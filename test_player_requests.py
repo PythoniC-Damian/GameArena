@@ -22,7 +22,7 @@ def test_one_introduction_then_acceptance_and_request_filter(monkeypatch):
         assert post(b,'/chat/send',payload={'user_id':one.id,'message':'Reply before acceptance'}).json['status']=='error'
         inbox=b.get('/chat/conversations').json['conversations']
         assert inbox[0]['id']==one.id and inbox[0]['request']
-        assert 'Accept player' in b.get(f'/messages/{one.id}').text
+        assert 'Accept request' in b.get(f'/messages/{one.id}').text
         assert post(a,f'/players/{two.id}/connection',data={'action':'accept'}).status_code==403
         assert post(c,f'/players/{two.id}/connection',data={'action':'accept'}).status_code==403
         assert post(b,f'/players/{one.id}/connection',data={'action':'accept'}).status_code==302
@@ -93,13 +93,15 @@ def test_existing_players_chat_without_requests_but_newcomers_need_consent(monke
         one.requires_player_consent=two.requires_player_consent=False;db.session.commit()
         a,b,c=client(one),client(two),client(new)
         page=a.get(f'/players/{two.id}').text
-        assert '>Add player<' not in page and '>Block<' not in page and '>Report<' not in page
+        # Legacy players can add each other voluntarily and still chat without consent.
+        assert '>Add friend<' in page and '>Block<' not in page and '>Report<' not in page
+        assert 'value="request"' in page and 'value="accept"' not in page
         for sender,target in ((a,two),(b,one),(a,two)):
             result=post(sender,'/chat/send',payload={'user_id':target.id,'message':'Open conversation'}).json
             assert result['status']=='success' and not result.get('awaiting_acceptance')
         assert not b.get('/chat/conversations').json['conversations'][0]['request']
         assert 'Players added' not in a.get(f'/messages/{two.id}').text
-        assert '>Add player<' in a.get(f'/players/{new.id}').text
+        assert '>Add friend<' in a.get(f'/players/{new.id}').text
         assert post(a,'/chat/send',payload={'user_id':new.id,'message':'Introduction'}).json['status']=='success'
         assert post(a,'/chat/send',payload={'user_id':new.id,'message':'Second'}).json['status']=='error'
         assert post(c,'/chat/send',payload={'user_id':two.id,'message':'Introduction'}).json['status']=='success'
@@ -158,7 +160,7 @@ def test_declined_request_cools_down_then_sender_can_retry_without_new_introduct
         db.session.refresh(connection);assert connection.request_retry_at==deadline and connection.status=='declined'
         connection.request_retry_at=datetime.utcnow()-timedelta(seconds=1);db.session.commit()
         state=a.get(url).json
-        assert state['connection']['can_request'] and 'Add player' in state['controls_html'] and 'disabled' not in state['controls_html']
+        assert state['connection']['can_request'] and 'Add friend' in state['controls_html'] and 'disabled' not in state['controls_html']
         assert post(a,url,data={'action':'request'}).status_code==302
         db.session.refresh(connection);assert connection.status=='pending' and connection.request_retry_at is None
         assert post(a,'/chat/send',payload={'user_id':two.id,'message':'No repeat intro'}).json['status']=='error'
@@ -173,7 +175,7 @@ def test_recipient_can_change_mind_and_request_back_during_decline_cooldown(monk
         assert post(b,f'/players/{one.id}/connection',data={'action':'decline'}).status_code==302
         state=b.get(f'/players/{one.id}/connection').json
         assert state['connection']['can_request'] and state['connection']['declined_by_me']
-        assert 'Add player' in state['controls_html']
+        assert 'Add friend' in state['controls_html']
         assert post(b,f'/players/{one.id}/connection',data={'action':'request'}).status_code==302
         row=PlayerConnection.query.one();assert row.requester_id==two.id and row.status=='pending' and row.request_retry_at is None
         assert post(a,f'/players/{two.id}/connection',data={'action':'accept'}).status_code==302

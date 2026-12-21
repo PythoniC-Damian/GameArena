@@ -1,12 +1,12 @@
 {% from '_icons.html' import icon %}
 <a href="{{ url_for('dashboard') }}">{{ icon('home') }}{{ t('Dashboard') }}</a>
 {% if not mobile_menu|default(false) %}<a href="{{ url_for('profile') }}">{{ icon('user') }}{{ t('My profile') }}</a>{% endif %}
-<a href="{{ url_for('pro.membership') }}">{{ icon('shield') }}{{ t('GameArena Pro') }}</a>
-<a href="{{ url_for('market.shop') }}">{{ icon('shield') }}{{ t('Arena Shop') }}</a>
-<a href="{{ url_for('organizers.workspace') }}">{{ icon('trophy') }}{{ t('Organiser Studio') }}</a>
-<a href="{{ url_for('wallet') }}">{{ icon('wallet') }}{{ t('Wallet') }}</a>
 <a href="{{ url_for('chat') }}">{{ icon('chat') }}{{ t('Chat') }}</a>
-<a href="{{ url_for('chat', inbox='requests') }}">{{ icon('user') }}{{ t('Player requests') }}</a>
+<a href="{{ url_for('chat', inbox='requests') }}">{{ icon('user') }}{{ t('Friend requests') }}</a>
+<a href="{{ url_for('wallet') }}">{{ icon('wallet') }}{{ t('Wallet') }}</a>
+<a href="{{ url_for('market.shop') }}">{{ icon('shield') }}{{ t('Arena Shop') }}</a>
+<a href="{{ url_for('pro.membership') }}">{{ icon('shield') }}{{ t('GameArena Pro') }}</a>
+<a href="{{ url_for('organizers.workspace') }}">{{ icon('trophy') }}{{ t('Organiser Studio') }}</a>
 <a href="{{ url_for('settings') }}">{{ icon('settings') }}{{ t('Settings') }}</a>
 <a href="{{ url_for('support') }}">{{ icon('help') }}{{ t('Help & support') }}</a>
 {% if current_user.is_admin and not current_user.suspended %}<a href="{{ url_for('admin') }}">{{ icon('trophy') }}{{ t('Admin panel') }}</a><a href="{{ url_for('admin_reports') }}">{{ icon('help') }}{{ t('Review reports') }}</a>{% endif %}

@@ -44,6 +44,8 @@ def client(user):
 
 def token(response):
     match = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', response.text)
+    if not match:
+        match = re.search(r'name="csrf-token" content="([^"]+)"', response.text)
     assert match
     return match.group(1)
 
@@ -160,7 +162,7 @@ def test_rankings_and_payouts_do_not_invent_data():
         assert 'View all tournaments' not in ranking and 'No player rankings' in ranking
         details = viewer.get(f'/tournament/{tournament.id}').text
         assert '10,000 GP' in details and '5,000 GP' not in details and '2,500 GP' not in details
-        assert details.count('Not published') >= 3
+        assert 'Prize breakdown coming soon.' in details and '1st Place' not in details
 
 
 def test_cache_is_versioned_and_private_pages_are_not_cacheable():

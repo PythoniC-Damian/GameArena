@@ -205,7 +205,7 @@
     if (button) { button.disabled = true; button.textContent = 'Saving…'; }
   }));
   const themeOptions = document.querySelector('[data-theme-url]');
-  let savedTheme = document.documentElement.dataset.theme, savingTheme = false, desiredTheme = savedTheme;
+  let savedTheme = document.documentElement.dataset.appearance, savingTheme = false, desiredTheme = savedTheme;
   async function persistTheme() {
     if (savingTheme || desiredTheme === savedTheme) return;
     savingTheme = true;
@@ -217,14 +217,14 @@
       savedTheme = theme; try { localStorage.setItem('gamearenaTheme',theme); } catch (_) {}
       feedback.textContent = 'Theme saved.';
     } catch (error) {
-      desiredTheme = savedTheme; document.documentElement.dataset.theme = savedTheme;
+      desiredTheme = savedTheme; window.gaApplyTheme(savedTheme);
       themeOptions.querySelectorAll('input').forEach(input => { input.checked = input.value === savedTheme; });
       feedback.textContent = error.message;
     } finally { savingTheme = false; if (desiredTheme !== savedTheme) persistTheme(); }
   }
   themeOptions?.querySelectorAll('input[name=theme]').forEach(input => input.addEventListener('change', () => {
     if (!input.checked) return;
-    desiredTheme = input.value; document.documentElement.dataset.theme = desiredTheme; persistTheme();
+    desiredTheme = input.value; window.gaApplyTheme(desiredTheme); persistTheme();
   }));
   document.querySelectorAll('[data-confirm]').forEach(form => form.addEventListener('submit', event => { if (!window.confirm(form.dataset.confirm)) event.preventDefault(); }));
   document.querySelectorAll('img').forEach(img => img.addEventListener('error', () => {
@@ -243,3 +243,47 @@ document.addEventListener('change', event => {
     picker.form.requestSubmit();
   }
 });
+
+(() => {
+  const button = document.querySelector('[data-share-event]');
+  if (!button || !(navigator.share || navigator.clipboard?.writeText)) return;
+  button.hidden = false;
+  button.addEventListener('click', async () => {
+    const url = location.origin + location.pathname;
+    try {
+      if (navigator.share) await navigator.share({title:document.title, url});
+      else { await navigator.clipboard.writeText(url); button.textContent = gaT('Link copied'); }
+    } catch (error) {
+      if (error.name !== 'AbortError') button.textContent = gaT('Copy the address from your browser');
+    }
+  });
+})();
+
+(() => {
+  const upload = document.querySelector('#avatar-file');
+  const preview = document.querySelector('.ga-upload-preview');
+  if (!upload || !preview) return;
+  upload.addEventListener('change', () => {
+    preview.removeAttribute("src");
+    preview.hidden = true;
+    const file = upload.files[0];
+    const invalid = file && (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 4*1024*1024);
+    upload.setCustomValidity(invalid ? gaT('Choose a JPEG, PNG or WebP up to 4 MB.') : '');
+    if (!file || !upload.reportValidity()) return;
+    preview.onload = () => { preview.hidden = false; };
+    const reader = new FileReader();
+    reader.onload = () => { if (upload.files[0] === file) preview.src = reader.result; };
+    reader.readAsDataURL(file);
+  });
+})();
+
+(() => {
+  const awards = document.querySelector('[data-awards]');
+  if (!awards) return;
+  const total = () => {
+    const sum = Array.from(awards.querySelectorAll('input')).reduce((n,el)=>n+(el.valueAsNumber || 0),0);
+    awards.querySelector('output').value = sum.toLocaleString() + ' GP';
+  };
+  awards.addEventListener('input',total);
+  total();
+})();

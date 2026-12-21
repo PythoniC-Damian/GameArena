@@ -59,7 +59,7 @@ def test_login_and_resend_share_cooldown(client, monkeypatch):
         first = db.session.get(User, user_id).verification_code
     response = client.post('/verify-email', data={'email': 'auth_player@example.com', 'action': 'resend'}, follow_redirects=True)
     assert send.call_count == 1
-    wait = re.search(rb'data-cooldown="(\d+)"', response.data)
+    wait = re.search(rb'data-resend-code data-cooldown="(\d+)"', response.data)
     assert wait and 0 < int(wait.group(1)) <= 60
     with app.app_context():
         assert db.session.get(User, user_id).verification_code == first

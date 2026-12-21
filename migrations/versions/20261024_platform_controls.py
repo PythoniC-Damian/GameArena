@@ -16,7 +16,7 @@ def upgrade():
         id SERIAL PRIMARY KEY, report_id INTEGER NOT NULL REFERENCES user_report(id), author_id INTEGER NOT NULL REFERENCES "user"(id),
         message VARCHAR(2000) NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)''')
     op.execute('CREATE INDEX IF NOT EXISTS ix_support_reply_report_id ON support_reply(report_id)')
-    op.execute("INSERT INTO platform_setting (key,value) VALUES ('shop_catalog','{}') ON CONFLICT (key) DO NOTHING")
+    op.execute("INSERT INTO platform_setting (key,value,updated_at) VALUES ('shop_catalog','{}',CURRENT_TIMESTAMP) ON CONFLICT (key) DO NOTHING")
     # Only unused, expired open events. Preserve every event with an entry, payment,
     # drawn match or funded organiser record; those schedules are accepted history.
     op.execute('''UPDATE tournament t SET match_time=NULL

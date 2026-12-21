@@ -1,6 +1,11 @@
 {% extends '_base.html' %}{% from '_arena_identity.html' import arena_identity %}{% block title %}{{ t('Your next match') }} · {{ tournament.name }}{% endblock %}
 {% block content %}<div data-competition-live data-status-url="{{ url_for('competition.status',tournament_id=tournament.id) }}" data-state="{{ competition_state.signature }}" data-match-url="{{ url_for('competition.play',match_id=match.id) }}">
 <a href="{{ url_for('tournament_details',tournament_id=tournament.id) }}">← {{ tournament.name }}</a><header class="ga-section"><p class="ga-eyebrow">{{ tournament.game }} · {{ t('Round') }} {{ match.round_number }} · {{ t('Match') }} {{ match.match_order }}</p><h1>{{ t('Your next match') }}</h1><span class="ga-status">{{ t(match.status|replace('_',' ')|capitalize) }}</span><p data-live-feedback role="status" aria-live="polite"></p></header>
+{% if match.status in ('scheduled','ongoing','pending_confirmation','disputed','confirmed') and tournament.status!='cancelled' %}
+{% set steps = [('scheduled','Get ready'),('ongoing','Play'),('disputed' if match.status=='disputed' else 'pending_confirmation','Dispute' if match.status=='disputed' else 'Review result'),('confirmed','Confirmed')] %}
+<ol class="ga-match-steps" aria-label="{{ t('Match progress') }}">
+{% for value,label in steps %}<li {% if match.status==value %}aria-current="step"{% endif %}>{{ loop.index }} · {{ t(label) }}</li>{% endfor %}
+</ol>{% endif %}
 {% set closed=tournament.status in ['cancelled','finished'] %}{% if closed %}<p class="ga-card">{{ t('This tournament is closed for match changes. Your match history remains available.') }}</p>{% endif %}
 <div class="ga-competition-grid"><section class="ga-card"><h2>{{ t('Players and room') }}</h2><div class="ga-match-players"><div>{{ arena_identity(match.player_one) }}<p class="ga-prewrap">{{ match.player_one_profile_id }}</p><span class="ga-status">{{ t('Room host') }}</span><p>{{ t('Ready') if lobby and lobby.player_one_ready_at else t('Not ready') }}</p></div><span>VS</span><div>{{ arena_identity(match.player_two) }}<p class="ga-prewrap">{{ match.player_two_profile_id }}</p><p>{{ t('Ready') if lobby and lobby.player_two_ready_at else t('Not ready') }}</p></div></div>
 <p class="ga-muted">{{ t('Use these IDs to find and verify each other inside the game. Never share your game password.') }}</p>

@@ -5,7 +5,7 @@
     const slides = Array.from(root.querySelectorAll('.ga-slide'));
     if (!slides.length) return;
     const dots = Array.from(root.querySelectorAll('[data-slide]'));
-    let index = 0, timer, visible = false, hovering = false, startX;
+    let index = 0, timer, warmup, visible = false, hovering = false, startX;
     function load(slide) {
       const images = slide.matches('img') ? [slide] : Array.from(slide.querySelectorAll('img'));
       images.forEach(img => {
@@ -34,7 +34,11 @@
     }
     function restart() {
       clearInterval(timer);
+      clearTimeout(warmup);
       if (slides.length > 1 && visible && !hovering && !document.hidden && !motion.matches && document.body.dataset.reduceMotion !== 'true' && !root.contains(document.activeElement)) {
+        if (root.id === 'topHero' && !navigator.connection?.saveData) {
+          warmup = setTimeout(() => load(slides[(index + 1) % slides.length]), 1500);
+        }
         timer = setInterval(() => show(index + 1, 1), Number(root.dataset.interval) || 6000);
       }
     }

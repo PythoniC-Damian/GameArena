@@ -56,8 +56,8 @@ def test_admin_creates_unscheduled_event_with_real_artwork_and_edits_terms():
         values=dict(name='Launch Room Cup',game='Free Fire',description='Launch event',rules='Solo room: published points for placement and eliminations. Review disputed evidence.',eligibility='Mobile players with their own Free Fire account.',event_format='battle_royale',payout_method='organizer_bank',entry_fee='200',prize_pool='1000',max_participants='4',first_place='1000',second_place='0',third_place='0',match_time='',images=[png(),png(),png()])
         response=post(staff,'/admin/create-tournament',values,source='/admin/create-tournament');assert response.status_code==302,response.text
         event=Tournament.query.filter_by(name='Launch Room Cup').one();assert event.match_time is None and len(event.artwork)==3
-        assert public_status(event)=='To be decided' and not registration_ready(event)
-        public=app.test_client().get(f'/tournament/{event.id}');assert public.status_code==200 and 'To be decided' in public.text
+        assert public_status(event)=='In preparation' and not registration_ready(event)
+        public=app.test_client().get(f'/tournament/{event.id}');assert public.status_code==200 and 'In preparation' in public.text
         image=app.test_client().get('/media/tournament-artwork/'+event.artwork[0].id+'.webp');assert image.status_code==200 and image.mimetype=='image/webp'
         values.pop('images');values['match_time']=(datetime.utcnow()+timedelta(days=3)).strftime('%Y-%m-%d %H:%M');values['status']='open'
         assert post(staff,f'/admin/tournaments/{event.id}/edit',values,source=f'/admin/tournaments/{event.id}/edit').status_code==302

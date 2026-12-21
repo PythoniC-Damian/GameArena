@@ -81,7 +81,7 @@ def public_status(event):
     if event.status != 'open':
         return event.status.replace('_', ' ').capitalize()
     if not event.match_time:
-        return 'To be decided'
+        return 'In preparation'
     if event.match_time <= datetime.utcnow():
         return 'Registration closed'
     plan = event.launch_plan
@@ -165,6 +165,7 @@ def review(tournament_id):
         if not event.match_time or event.match_time <= datetime.utcnow() or deadline and deadline <= datetime.utcnow():
             errors.append('Start and registration deadline must be in the future.')
         if not errors:
+            was_ready = registration_ready(event)
             candidate = TournamentLaunchPlan(tournament_id=event.id, registration_closes_at=deadline,
                 reviewed_by=current_user.id, **fields)
             errors.extend(preparation_issues(event, candidate))
@@ -172,13 +173,15 @@ def review(tournament_id):
                 if not plan:
                     plan = candidate
                     db.session.add(plan)
+                    event.launch_plan = plan
                 else:
                     plan.registration_closes_at = deadline
                     for key, value in fields.items(): setattr(plan,key,value)
                     plan.reviewed_by = current_user.id
                 plan.reviewed_at = datetime.utcnow()
                 plan.snapshot = signature(event, plan)
-                db.session.commit()
+                from app import publish_registration
+                publish_registration(event, was_ready)
                 flash('Launch checklist complete. Registration is open until the published deadline.', 'success')
                 return redirect(url_for('tournament_details',tournament_id=event.id))
         db.session.rollback()

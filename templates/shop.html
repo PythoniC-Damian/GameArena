@@ -2,7 +2,7 @@
 {% block title %}{{ t('Arena Shop') }} | GameArena{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ asset_url('css/shop.css') }}">{% endblock %}
 {% block content %}
-<div class="ga-arena-shop" id="arena-shop"><div class="shop-shell shop-motion"><div class="shop-page">
+<div class="ga-arena-shop" id="arena-shop" data-funds="{{ (current_user.wallet_balance or 0) + (current_user.wallet_bonus_balance or 0) }}"><div class="shop-shell shop-motion"><div class="shop-page">
 <header class="shop-heading"><div><p class="shop-eyebrow">{{ t('Your game. Your identity.') }}</p><h1>{{ t('Arena Shop') }}</h1><p class="shop-muted">{{ t('Make your next appearance your own.') }}</p></div><a class="shop-wallet" href="{{ url_for('wallet') }}"><small>{{ t('Available for cosmetics') }}</small><b>{{ ((current_user.wallet_balance or 0) + (current_user.wallet_bonus_balance or 0))|gp }}</b></a></header>
 <section class="shop-collections" data-shop-collections aria-label="Featured collections">
 <div class="shop-collection-track" data-collection-track tabindex="0" role="region" aria-label="Swipe or use arrow keys to browse collections">

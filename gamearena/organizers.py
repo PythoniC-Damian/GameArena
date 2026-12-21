@@ -215,6 +215,18 @@ def settlement(draft_id):
             awards = None
             if request.form.get('action') == 'settle':
                 awards = {}
+                for key, values in request.form.lists():
+                    if not key.startswith('award_'):
+                        continue
+                    if len(values) != 1:
+                        raise ValueError('Each player must appear once.')
+                    if not values[0].strip():
+                        continue
+                    uid = int(key.removeprefix('award_'))
+                    if uid in awards:
+                        raise ValueError('Each player must appear once.')
+                    awards[uid] = gp_to_naira(values[0])
+                # Continue accepting legacy forms already open in the browser.
                 for line in request.form.get('awards', '').strip().splitlines():
                     uid, amount = line.split(':')
                     uid = int(uid.strip()); amount = gp_to_naira(amount.strip())

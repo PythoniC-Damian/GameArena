@@ -6,7 +6,11 @@
   function change() {
     clearTimeout(timer); controller?.abort(); const current = ++version;
     const query = input.value.trim();
-    if (query.length < 2) { results.textContent = 'Enter at least two characters to search.'; status.textContent = ''; results.removeAttribute('aria-busy'); return; }
+    if (query.length < 2) {
+      const display = new URL(location.href);
+      display.searchParams.delete('q');
+      history.replaceState(null, '', display);
+      results.textContent = 'Enter at least two characters to search.'; status.textContent = ''; results.removeAttribute('aria-busy'); return; }
     status.textContent = 'Searching...'; results.setAttribute('aria-busy','true');
     timer = setTimeout(async () => {
       controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 10000);

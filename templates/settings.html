@@ -3,7 +3,7 @@
 {% from '_switch.html' import switch with context %}
 {% block title %}{{ t(sections[section][0] if section else 'Settings') }} · GameArena{% endblock %}
 {% block content %}<div class="ga-settings-hub">
-<header class="ga-settings-heading"><h1>{{ t(sections[section][0] if section else 'Settings') }}</h1></header>
+<header class="ga-settings-heading">{% if section %}<a class="ga-view-all" href="{{ url_for('settings') }}">{{ t('All settings') }}</a>{% endif %}<h1>{{ t(sections[section][0] if section else 'Settings') }}</h1></header>
 {% if not section %}<nav class="ga-settings-list" aria-label="Settings categories">{% for key,item in sections.items() %}<a class="ga-settings-row" href="{{ url_for('settings',section=key) }}"><span class="ga-settings-symbol ga-settings-{{ key }}">{{ icon(item[2]) }}</span><span><strong>{{ t(item[0]) }}</strong><small>{{ t(item[1]) }}</small></span>{{ icon('chevron-right') }}</a>{% endfor %}</nav><nav class="ga-settings-list" aria-label="Arena extras"><a class="ga-settings-row" href="{{ url_for('pro.membership') }}"><span class="ga-settings-symbol">{{ icon('shield') }}</span><span><strong>{{ t("GameArena Master") }}</strong><small>{{ t("Membership and profile customisation") }}</small></span>{{ icon('chevron-right') }}</a><a class="ga-settings-row" href="{{ url_for('market.shop') }}"><span class="ga-settings-symbol">{{ icon('wallet') }}</span><span><strong>{{ t("Arena Shop") }}</strong><small>{{ t("Cards, frames and nameplates") }}</small></span>{{ icon('chevron-right') }}</a></nav>
 {% elif section=='language' %}<section class="ga-panel ga-section">{% include '_language_list.html' %}</section>
 {% elif section=='data' %}<section class="ga-panel ga-section"><h2>{{ t('Account help') }}</h2><a class="ga-button" href="{{ url_for('support_center.export') }}">{{ t("Download account data") }}</a><p class="ga-muted">{{ t("Download your profile, balances, ownership and payment/entry history. For a complete data request or account closure, submit a tracked request below.") }}</p>{% for kind,label in [('data_request','Request complete account data'),('account_closure','Request account closure')] %}<details><summary>{{ t(label) }}</summary><form method="POST" action="{{ url_for('support_center.account_request') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="{{ kind }}"><label><input type="checkbox" name="confirmed" value="yes" required> {{ t("I confirm this request. Closure is reviewed to protect remaining funds, active events and required records.") }}</label><button class="ga-button" type="submit">{{ t(label) }}</button></form></details>{% endfor %}<p class="ga-muted">{{ t("Contact support for account closure or help with your account.") }}</p><a class="ga-button ga-button-secondary" href="{{ url_for('support') }}">{{ t('Contact support') }}</a></section>
@@ -19,7 +19,7 @@
 
         </section>{% endif %}
 {% if section=='notifications' %}<section class="rounded-3xl border border-slate-800 bg-slate-900/90 p-5 sm:p-7">
-            <h2 class="text-xl font-semibold">{{ t('Notifications') }}</h2>
+
             <div class="ga-push-settings"><p class="ga-muted">{{ t("Get messages, tournament and payment updates even when GameArena is closed.") }}</p>{% include '_ios_push_guide.html' %}<button type="button" class="ga-button ga-button-secondary" data-enable-push>{{ t('Enable on this device') }}</button><button type="button" class="ga-button ga-button-secondary" data-disable-push hidden>{{ t('Disable on this device') }}</button><button type="button" class="ga-button ga-button-secondary" data-test-push hidden>{{ t('Send test notification') }}</button><p data-push-status class="ga-muted" role="status">{{ t('Checking device notifications…') }}</p></div>
             <input type="hidden" name="chat_controls" value="split"><p class="ga-muted">{{ t("Choose which alerts you receive. Messages remain available in chat.") }}</p><div class="ga-switch-list">
                 {% for field, label in [('tournament_notifications','Tournament updates'),('match_notifications','Match updates'),('wallet_notifications','Wallet and payment updates'),('private_chat_notifications','Private chat notifications'),('group_chat_notifications','Group and community notifications'),('marketing_notifications','General and promotional updates')] %}
@@ -41,16 +41,26 @@
             </div>
         </section>{% endif %}
 {% if section=='gaming' %}<section class="rounded-3xl border border-slate-800 bg-slate-900/90 p-5 sm:p-7">
-            <h2 class="text-xl font-semibold">{{ t('Gaming') }}</h2>
+
             <p class="mt-1 text-sm text-slate-400">{{ t('Choose preferred games and optionally share your game IDs on your public profile.') }}</p>
             <div class="mt-4 grid gap-2 sm:grid-cols-2">
                 {% for game in available_games %}<label class="flex items-center gap-3 rounded-xl bg-slate-950 p-3 text-sm"><input type="checkbox" name="preferred_games" value="{{ game }}" {% if game in preferences.preferred_games %}checked{% endif %} class="h-4 w-4 accent-emerald-500">{{ game }}</label>{% endfor %}
             </div>
-            <label class="mt-5 block text-sm text-slate-300">{{ t("Game IDs, one per line as Game: ID") }}<textarea name="game_ids" rows="4" class="mt-2 w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 font-mono text-sm text-white">{% for game, game_id in preferences.game_ids.items() %}{{ game }}: {{ game_id }}{% if not loop.last %}&#10;{% endif %}{% endfor %}</textarea></label>
+            <fieldset class="ga-section"><legend>{{ t('Game IDs') }}</legend>
+            <p class="ga-muted">{{ t('Leave an ID blank to remove it. You can save up to 20 games.') }}</p>
+            <div class="ga-id-grid">
+            {% for game in (preferences.game_ids.keys()|list + available_games)|unique %}
+            <label>{{ game }}<input type="hidden" name="game_name" value="{{ game }}"><input class="ga-input" name="game_id" maxlength="150" value="{{ preferences.game_ids.get(game,'') }}" autocomplete="off" placeholder="{{ t('Player ID') }}"></label>
+            {% endfor %}
+            </div>
+            <details><summary>{{ t('Add another game') }}</summary><div class="ga-id-grid">
+            <label>{{ t('Game') }}<input class="ga-input" name="game_name" maxlength="100"></label>
+            <label>{{ t('Player ID') }}<input class="ga-input" name="game_id" maxlength="150"></label>
+            </div></details></fieldset>
         </section>{% endif %}
 {% if section=='appearance' %}<section class="rounded-3xl border border-slate-800 bg-slate-900/90 p-5 sm:p-7">
-            <h2 class="text-xl font-semibold">{{ t('Appearance & accessibility') }}</h2>
-            <p class="mt-1 text-sm text-slate-400">{{ t('Choose the look that feels right for you.') }}</p><p id="themeStatus" class="ga-muted" role="status" aria-live="polite"></p><fieldset data-theme-url="{{ url_for('save_theme') }}" class="ga-theme-options"><legend>{{ t('Theme') }}</legend>{% for value, label in [('dark','Dark'),('light','Light')] %}<label class="ga-theme-choice ga-theme-{{ value }}"><input type="radio" name="theme" value="{{ value }}" {% if preferences.theme == value %}checked{% endif %}><span class="ga-theme-swatch"></span><strong>{{ t(label) }}</strong></label>{% endfor %}</fieldset>
+
+            <p class="mt-1 text-sm text-slate-400">{{ t('Choose the look that feels right for you.') }}</p><p id="themeStatus" class="ga-muted" role="status" aria-live="polite"></p><fieldset data-theme-url="{{ url_for('save_theme') }}" class="ga-theme-options"><legend>{{ t('Theme') }}</legend>{% for value, label in [('dark','Dark'),('light','Light'),('system','System default')] %}<label class="ga-theme-choice ga-theme-{{ value }}"><input type="radio" name="theme" value="{{ value }}" {% if preferences.theme == value %}checked{% endif %}><span class="ga-theme-swatch"></span><strong>{{ t(label) }}</strong></label>{% endfor %}</fieldset>
             <div class="mt-4 grid gap-3 sm:grid-cols-2">
                 {{ switch('reduce_motion','Reduce motion',preferences.reduce_motion) }}
                 {{ switch('larger_text','Larger text',preferences.larger_text) }}

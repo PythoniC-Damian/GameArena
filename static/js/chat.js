@@ -7,7 +7,39 @@
   const messages = document.getElementById('messages'), status = document.getElementById('chatStatus');
   const preview = document.getElementById('replyPreview');
   const ids = new Set(Array.from(messages.querySelectorAll('[data-message-id]')).map(row => row.dataset.messageId));
+  const finder = main.querySelector('[data-find-message]');
+  const resultCount = main.querySelector('[data-message-results]');
+  function findMessages() {
+    const query = finder.value.toLocaleLowerCase().trim();
+    let count = 0;
+    for (const row of messages.querySelectorAll('[data-message-id]')) {
+      const body = row.querySelector('[data-message-body]');
+      const found = query && body?.textContent.toLocaleLowerCase().includes(query);
+      row.classList.toggle('ga-search-hit', Boolean(found));
+      if (found && ++count === 1) messages.scrollTop += row.getBoundingClientRect().top - messages.getBoundingClientRect().top;
+    }
+    resultCount.textContent = query ? String(count) + ' ' + gaT('matches') : '';
+  }
+  if (finder) {
+    finder.addEventListener('input', findMessages);
+    finder.closest('details').addEventListener('toggle', event => {
+      if (event.target.open) finder.focus();
+      else { finder.value = ''; findMessages(); }
+    });
+  }
   const pending = new Map();
+  // Keep unsent text scoped to this tab, account and conversation.
+  const draftKey = 'arena-draft:' + userId + ':' + location.pathname;
+  function saveDraft() {
+    try {
+      if (input.value) sessionStorage.setItem(draftKey,input.value);
+      else sessionStorage.removeItem(draftKey);
+    } catch (_) {}
+  }
+  if (input && !input.disabled) {
+    try { input.value ||= sessionStorage.getItem(draftKey) || ''; } catch (_) {}
+    input.addEventListener('input',saveDraft);
+  }
   const seenIds = new Set(), viewedIds = new Set();
   let reading = false, inboxTimer, refreshingInbox = false;
   const inbox = document.getElementById('conversationList');
@@ -345,7 +377,7 @@
     }
     if (partnerId) payload.user_id = partnerId; if (selectedReply) payload.reply_to_id = selectedReply.id;
     addOutgoing(payload,selectedReply);
-    input.value = ''; window.gaChatMentions?.clear(); clearReply(); emitTyping(false); status.textContent = '';
+    input.value = ''; saveDraft(); window.gaChatMentions?.clear(); clearReply(); emitTyping(false); status.textContent = '';
     // Retain keyboard focus so the player can immediately write the next message.
     input.focus(); saveOutbox(); pumpOutbox();
   });
@@ -361,6 +393,14 @@
     catchUp(); markRead();
   } });
   // Also recover missed events on deployments with intermittent socket transport.
-  setInterval(catchUp,12000);
+  // Reconcile occasionally while connected. Keep the faster fallback for outages.
+  let checks = 0;
+  setInterval(() => {
+    if (document.hidden) return;
+    if (!socket.connected || ++checks >= 5) {
+      checks = 0;
+      catchUp();
+    }
+  },12000);
   messages.scrollTop = messages.scrollHeight;
 })();
