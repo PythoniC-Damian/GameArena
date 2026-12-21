@@ -12,7 +12,7 @@ node=next(n.value for n in module.body if isinstance(n,ast.Assign) and any(isins
 print(json.dumps({ast.literal_eval(k):{kw.arg:ast.literal_eval(kw.value) for kw in v.keywords} for k,v in zip(node.keys,node.values)}))
 `],{cwd:root,encoding:'utf8'}));
 for(const item of Object.values(catalog)) item.current_price=item.price;
-function shop(selected='arena-origin', collectionOptions=null) {
+function shop(selected='arena-origin', collectionOptions=null, funds=0) {
   function element(){return {dataset:{},style:{values:{},setProperty(key,value){this.values[key]=value;}}};}
   const elements={};
   for(const key of ['.player-cover','.player-avatar','.player-name','[data-selected-name]','[data-selected-description]','[data-bundle-note]','.shop-confirm-area','[data-feedback]'])elements[key]=element();
@@ -25,11 +25,23 @@ function shop(selected='arena-origin', collectionOptions=null) {
   const track={clientWidth:390,scrollLeft:0,classList:{add(){},remove(){}},addEventListener:(name,fn)=>{trackListeners[name]=fn;},scrollTo({left}){this.scrollLeft=left;},setPointerCapture(){},hasPointerCapture(){return false;}};
   const collections=collectionOptions?{querySelectorAll:()=>Array(5).fill({}),querySelector:()=>track,contains:()=>false,addEventListener:(name,fn)=>{listeners[name]=fn;}}:null;
   elements['[data-shop-collections]']=collections;
-  const page={querySelector:key=>elements[key],querySelectorAll:()=>[],addEventListener:(type,handler)=>{if(type==='click')click=handler;}};
-  const context={window:{addEventListener(){}},setInterval:(fn,ms)=>{const id=++nextTimer;intervals.set(id,{fn,ms});return id;},clearInterval:id=>intervals.delete(id),setTimeout:(fn)=>{const id=++nextTimer;timeouts.set(id,fn);return id;},clearTimeout:id=>timeouts.delete(id),document:{body:{dataset:{}},hidden:false,activeElement:null,addEventListener(){},getElementById:id=>id==='arena-shop'?page:{textContent:JSON.stringify(data)}},URL,location:{href:'https://example.test/shop'},history:{replaceState(){}},matchMedia:()=>({matches:!!collectionOptions?.reduced})};
+  elements['.shop-confirm-area'].before=node=>{elements['[data-shop-remaining]']=node;};
+  const page={dataset:{funds:String(funds)},querySelector:key=>elements[key],querySelectorAll:()=>[],addEventListener:(type,handler)=>{if(type==='click')click=handler;}};
+  const context={window:{addEventListener(){}},setInterval:(fn,ms)=>{const id=++nextTimer;intervals.set(id,{fn,ms});return id;},clearInterval:id=>intervals.delete(id),setTimeout:(fn)=>{const id=++nextTimer;timeouts.set(id,fn);return id;},clearTimeout:id=>timeouts.delete(id),document:{createElement:()=>({...element(),setAttribute(name,value){this[name]=value;}}),body:{dataset:{}},hidden:false,activeElement:null,addEventListener(){},getElementById:id=>id==='arena-shop'?page:{textContent:JSON.stringify(data)}},URL,location:{href:'https://example.test/shop'},history:{replaceState(){}},matchMedia:()=>({matches:!!collectionOptions?.reduced})};
   vm.runInNewContext(fs.readFileSync(path.join(root,'static/js/shop.js'),'utf8'),context);
   return {elements,form,button,track,trackListeners,intervals,settle(){for(const fn of timeouts.values())fn();timeouts.clear();},tryOn(key){click({preventDefault(){},target:{closest:selector=>selector==='[data-try]'?{dataset:{try:key}}:null}});}};
 }
+test('preview reports remaining GP or the shortfall when the selection changes',()=>{
+  const [key, item]=Object.entries(catalog).find(([,item])=>item.current_price>10);
+  const view=shop('arena-origin',null,item.current_price-5);
+  const note=view.elements['[data-shop-remaining]'];
+  assert.equal(note['aria-live'],'polite');
+  assert.match(note.textContent,/Balance after purchase/);
+  assert.ok(note.textContent.endsWith((item.current_price-5).toLocaleString()+' GP'));
+  view.tryOn(key);
+  assert.match(note.textContent,/Additional GP needed.*5 GP$/);
+  assert.equal(view.form.elements.confirm.checked,false);
+});
 function color(view,slot){return view.elements[slot].style.values['--selected'];}
 test('every frame and nameplate retains its own colour when other slots change',()=>{
   const view=shop('vanguard-frame');
