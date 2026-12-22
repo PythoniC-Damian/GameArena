@@ -17,9 +17,15 @@
   }
   menus.forEach(menu => {
     const summary = menu.querySelector('summary');
-    summary.setAttribute('aria-expanded', 'false');
-    menu.addEventListener('toggle', () => {
+    const mobileIcon = menu.classList.contains('ga-mobile-menu') ? summary.querySelector('svg.ga-icon path') : null;
+    const menuPath = mobileIcon?.getAttribute('d');
+    function syncMenu() {
       summary.setAttribute('aria-expanded', String(menu.open));
+      if (mobileIcon && menuPath) mobileIcon.setAttribute('d', menu.open ? 'm6 6 12 12M18 6 6 18' : menuPath);
+    }
+    syncMenu();
+    menu.addEventListener('toggle', () => {
+      syncMenu();
       if (menu.open) menus.forEach(other => { if (other !== menu) other.open = false; });
     });
     menu.addEventListener('keydown', event => {
@@ -50,10 +56,11 @@
     if (panel.contains(document.activeElement)) notificationMenu.querySelector('summary').focus();
     panel.textContent = 'Loading updates…';
     previewRequest = true;
+    const revision = unreadRevision;
     try {
       const response = await fetch(notificationMenu.querySelector('[data-preview-url]').dataset.previewUrl, {cache:'no-store',headers:{Accept:'application/json'}});
       if (!response.ok) throw new Error('Recent updates could not be loaded.');
-      const data = await response.json(); updateUnread(data.unread); panel.replaceChildren();
+      const data = await response.json(); if (revision === unreadRevision) updateUnread(data.unread); panel.replaceChildren();
       if (!data.notifications.length) { panel.textContent = 'You’re all caught up. New updates will appear here.'; return; }
       data.notifications.forEach(item => {
         const row = document.createElement('article'); row.className = 'ga-preview-item'; row.classList.toggle('is-unread', item.unread);
@@ -71,13 +78,23 @@
   async function markRead(url) {
     const response = await fetch(url, {method:'POST',headers:{Accept:'application/json','X-CSRFToken':document.querySelector('meta[name=csrf-token]').content}});
     if (!response.ok) throw new Error('Could not update notifications.');
-    const data = await response.json(); updateUnread(data.unread); await loadPreview();
+    const data = await response.json(); updateUnread(data.unread); if (notificationMenu?.open) await loadPreview();
   }
-  notificationMenu?.addEventListener('toggle', () => { if (notificationMenu.open) loadPreview(); });
-  document.querySelector('[data-notifications-read-all]')?.addEventListener('click', async event => {
-    const button = event.currentTarget; button.disabled = true;
-    try { await markRead(button.dataset.url); } catch (error) { panel.textContent = error.message; } finally { button.disabled = false; }
+  const readAllButton = notificationMenu?.querySelector('[data-notifications-read-all]');
+  let previewOpened = Boolean(notificationMenu?.open);
+  async function markAllRead() {
+    if (!readAllButton || readAllButton.disabled) return;
+    readAllButton.disabled = true;
+    try { await markRead(readAllButton.dataset.url); } catch (error) { if (notificationMenu.open) panel.textContent = error.message; } finally { readAllButton.disabled = false; }
+  }
+  notificationMenu?.addEventListener('toggle', () => {
+    if (notificationMenu.open) { previewOpened = true; loadPreview(); }
+    else if (previewOpened) {
+      previewOpened = false;
+      if (notificationMenu.querySelector('[data-unread-badge]:not([hidden])')) markAllRead();
+    }
   });
+  readAllButton?.addEventListener('click', markAllRead);
   const shownToasts=new Set();
   window.gamearenaNotify = payload => {
     if(document.hidden || (payload?.id && shownToasts.has(payload.id)))return;
