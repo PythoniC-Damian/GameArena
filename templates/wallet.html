@@ -2,11 +2,9 @@
 {% block title %}Wallet · GameArena{% endblock %}
 {% block content %}
 {% from "_icons.html" import icon %}
-<h1>{{ t('Wallet') }}</h1>
 <section class="ga-panel ga-section ga-wallet-hub">
-<div class="ga-wallet-heading"><div><p class="ga-eyebrow">GAMEARENA GP</p><h2>{{ t('Your wallets') }}</h2></div><button id="toggleBalance" type="button" class="ga-icon-button" aria-label="Hide balance" aria-pressed="false"><span data-eye-open>{{ icon('eye') }}</span><span data-eye-closed hidden>{{ icon('eye-off') }}</span></button></div>
+<div class="ga-wallet-heading"><h1>{{ t('Wallet') }}</h1><button id="toggleBalance" type="button" class="ga-icon-button" aria-label="Hide balance" aria-pressed="false"><span data-eye-open>{{ icon('eye') }}</span><span data-eye-closed hidden>{{ icon('eye-off') }}</span></button></div>
 {% include '_wallet_currency.html' %}
-<p class="ga-muted">{{ t('1 GP = ₦1') }} · {{ t('Bonus GP is for cosmetics only.') }}</p>
 {% if not config.WITHDRAWALS_ENABLED %}<p role="status">{{ t('Withdrawals are temporarily unavailable. Your balance and history are still available.') }}</p>{% endif %}
 <div class="ga-wallet-carousel" role="region" aria-label="{{ t('Your wallets') }}" aria-roledescription="carousel">
 <div class="ga-wallet-track" tabindex="0" aria-label="{{ t('Swipe to switch wallets') }}">
@@ -21,7 +19,7 @@
 <section class="ga-panel ga-section"><h2>{{ t('Transaction history') }}</h2>
 <p class="ga-muted">{{ t('Your 5 most recent transactions.') }}</p>
 {% include '_wallet_records.html' %}
-<a class="ga-button ga-button-secondary" href="{{ url_for('wallet_history') }}">{{ t('View all transaction history') }}</a></section>
+<a class="ga-wallet-history-link" href="{{ url_for('wallet_history') }}">{{ t('View all transaction history') }}</a></section>
 <section class="ga-panel ga-section"><h2>{{ t('Tournament entries') }}</h2><p class="ga-muted">{{ t("Total paid:") }} <span data-money-naira="{{ total_spent }}">{{ total_spent|gp }}</span> · {{ pending_count }} pending. Showing the 20 most recent entries.</p>
 {% for ut in transactions %}<article class="ga-record"><div><a href="{{ url_for('tournament_details', tournament_id=ut.tournament_id) }}">{{ ut.tournament.name }}</a><p class="ga-muted">{{ ut.joined_at.strftime('%b %d, %Y') if ut.joined_at else '' }}</p></div><div class="ga-text-right"><strong><span data-money-naira="{{ ut.amount_paid }}">{{ ut.amount_paid|gp }}</span></strong><p class="ga-muted">{{ ut.payment_status|capitalize }}</p>{% if ut.payment_status == 'pending' and ut.tournament.status == 'open' %}<a href="{{ url_for('pay_for_tournament', tournament_id=ut.tournament_id) }}">{{ t('Resume payment') }}</a>{% endif %}</div></article>{% else %}<p class="ga-empty">{{ t('No tournament entries yet.') }}</p>{% endfor %}</section>
 <details class="ga-panel ga-section"><summary>{{ t('Match value calculator') }}</summary><p class="ga-muted">{{ t('Preview a match amount in GP. This calculator does not create a match or charge your wallet.') }}</p><form method="POST" action="{{ url_for('fx.quote') }}" data-match-value-quote class="ga-match-quote"><label>{{ t('Amount') }}<input name="amount" type="number" min="0.0001" step="0.0001" value="5" required></label><label>{{ t('Currency') }}<select name="currency" data-match-quote-currency><option value="USD">USD</option><option value="GP">GP</option><option value="NGN">NGN</option></select></label><button class="ga-button">{{ t('Calculate GP') }}</button><p data-match-quote-result role="status" aria-live="polite"></p></form></details>
