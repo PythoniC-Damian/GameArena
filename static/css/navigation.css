@@ -141,3 +141,36 @@ html[data-theme=light] .ga-bottom-nav::before{background:linear-gradient(110deg,
 .ga-match-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-block:18px}
 .ga-match-steps li{border-top:3px solid var(--ga-border);padding:10px 0;font-size:14px;color:var(--ga-muted)}
 .ga-match-steps li[aria-current]{border-color:var(--ga-accent);color:var(--ga-accent);font-weight:700}
+
+/* Mobile polish: notifications, wallet, player profile and tournament filters. */
+.ga-notification-panel .ga-preview-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;box-sizing:border-box;
+}
+.ga-notification-panel .ga-preview-heading h2{margin:0;min-width:0}
+.ga-notification-panel .ga-preview-heading [data-notifications-read-all]{margin-inline-start:auto;flex:0 0 auto;text-align:end;max-width:48%;min-width:0}
+
+.ga-wallet-hub .ga-wallet-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.ga-wallet-hub .ga-wallet-heading h1{margin:0;font-size:clamp(24px,4vw,32px);font-weight:750;line-height:1.2}
+.ga-wallet-hub #walletRateStatus:not([data-kind=warning]){
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;
+}
+.ga-page .ga-wallet-history-link{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;color:var(--ga-accent);font-weight:650;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}
+.ga-page .ga-wallet-history-link:hover{color:var(--ga-emerald)}
+
+.ga-profile-hero{--ga-profile-overlap:52px}
+.ga-profile-hero .ga-profile-identity{align-items:flex-start;margin-top:calc(-1 * var(--ga-profile-overlap))}
+.ga-profile-hero .ga-profile-name{flex:1;min-width:0;padding-top:0}
+.ga-profile-hero .ga-profile-name h1{display:flex;align-items:center;align-content:center;flex-wrap:wrap;gap:4px;margin:0;min-height:var(--ga-profile-overlap);line-height:1.15}
+.ga-profile-hero .ga-profile-name .ga-cosmetic-name{min-width:0;overflow-wrap:anywhere}
+.ga-profile-hero .ga-profile-name .ga-profile-bio{margin:10px 0 0;overflow-wrap:anywhere;line-height:1.5}
+.ga-profile-hero .ga-profile-name .ga-friends-count{margin-top:4px}
+@media(max-width:600px){.ga-profile-hero{--ga-profile-overlap:44px}}
+
+.ga-page .ga-filter>label{min-width:0;max-width:100%;box-sizing:border-box}
+.ga-page .ga-filter>label>select,.ga-page .ga-filter>label>input{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+@media(max-width:767px){
+  .ga-page .ga-filter{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;max-width:100%;box-sizing:border-box}
+  .ga-page .ga-filter>label{width:100%}
+  .ga-page .ga-filter>label>select{font-size:16px;text-overflow:ellipsis}
+}
+@media(max-width:360px){.ga-page .ga-filter{grid-template-columns:minmax(0,1fr)}}
