@@ -28,10 +28,11 @@
     if(output?.dataset.quoteGp)output.textContent=output.dataset.quoteGp+' GP · '+format(Number(output.dataset.quoteGp))+'. '+t('Quote valid for 5 minutes. Rounded up to whole GP.');
   }
   function describe(){
-    if(!state.snapshot){status.textContent=t('Rates unavailable. GP and NGN remain available.');return;}
+    if(!state.snapshot){status.dataset.kind='warning';status.textContent=t('Rates unavailable. GP and NGN remain available.');return;}
     const source=new Date(state.snapshot.source_updated_at*1000).toLocaleString(locale);
     const sourceLink=document.querySelector('[data-fx-source]');if(sourceLink){sourceLink.textContent=state.snapshot.cadence==='daily'?'Currency API':'ExchangeRate.fun';sourceLink.href=state.snapshot.cadence==='daily'?'https://github.com/fawazahmed0/exchange-api':'https://www.exchangerate.fun/docs/';}
     const detail=document.querySelector('[data-fx-detail]');if(detail)detail.textContent=(state.snapshot.cadence==='daily'?t('Hourly feed unavailable. Using daily source rates.')+' ':'')+(state.snapshot.stale?t('Rates are stale. Match quotes are paused.')+' ':t('Indicative rates.'))+' '+t('Source updated')+': '+source+'. '+t('Checked hourly. Bank payments settle in NGN.');
+    status.dataset.kind=state.snapshot.stale?'warning':'info';
     status.textContent=state.snapshot.stale?t('Rates are stale. Match quotes are paused.'):state.snapshot.cadence==='daily'?t('Daily rates · estimates'):t('Hourly rates · estimates');
   }
   function save(currency){
@@ -40,7 +41,7 @@
       try{
         const response=await fetch(controls.dataset.saveUrl,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf,Accept:'application/json'},body:JSON.stringify({currency}),signal:AbortSignal.timeout(15000)});
         if(!response.ok)throw Error();
-      }catch(_){if(sequence===saving)status.textContent=t('Currency changed for this visit. Could not save your preference.');}
+      }catch(_){if(sequence===saving){status.dataset.kind='warning';status.textContent=t('Currency changed for this visit. Could not save your preference.');}}
     });
   }
   function option(code,meta){
